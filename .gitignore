@@ -1,0 +1,12 @@
+# 构建产物
+dist/
+build/
+installer_res/
+安装包/
+*.spec
+__pycache__/
+*.pyc
+
+# 临时文件
+.uploads/
+*.log

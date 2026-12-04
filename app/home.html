@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TextGrid 标注质检工具集 · 启动中心</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+body{background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);display:flex;align-items:center;justify-content:center;color:#222;overflow:hidden}
+.card{background:#fff;border-radius:20px;padding:48px 56px;box-shadow:0 25px 60px rgba(0,0,0,.2);max-width:720px;width:90%;text-align:center}
+h1{font-size:26px;font-weight:700;color:#1a202c;margin-bottom:6px}
+.sub{font-size:13px;color:#718096;margin-bottom:32px}
+.sub b{color:#4c5fd7}
+.tools{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-bottom:20px;max-width:560px;margin-left:auto;margin-right:auto}
+.tool{background:#f8fafc;border:2px solid #e2e8f0;border-radius:14px;padding:28px 20px;cursor:pointer;transition:all .25s;text-decoration:none;color:inherit;display:block;text-align:center;position:relative}
+.tool:hover{border-color:#667eea;transform:translateY(-4px);box-shadow:0 12px 30px rgba(102,126,234,.2)}
+.tool .icon{font-size:42px;margin-bottom:12px;display:block}
+.tool .name{font-size:16px;font-weight:700;color:#2d3748;margin-bottom:6px}
+.tool .desc{font-size:12px;color:#718096;line-height:1.6}
+.tool.primary{background:linear-gradient(135deg,#667eea,#764ba2);border-color:transparent;color:#fff}
+.tool.primary .name{color:#fff}
+.tool.primary .desc{color:#e0e7ff}
+.tool.primary:hover{box-shadow:0 12px 30px rgba(102,126,234,.4);border-color:#fff}
+.tool .badge{position:absolute;top:10px;right:10px;font-size:10px;background:#edf2f7;color:#718096;padding:2px 8px;border-radius:8px;font-weight:600}
+.tool.primary .badge{background:rgba(255,255,255,.2);color:#fff}
+.footer{margin-top:18px;font-size:11px;color:#a0aec0}
+.footer b{color:#fff;background:rgba(255,255,255,.2);padding:1px 6px;border-radius:6px}
+@media(max-width:520px){.tools{grid-template-columns:1fr}.card{padding:36px 24px}}/* ---------- 深色模式 ---------- */
+#btnThemeHome{position:fixed;top:14px;right:16px;font-size:16px;line-height:1;padding:7px 10px;border-radius:10px;border:1px solid rgba(255,255,255,.45);background:rgba(255,255,255,.18);color:#fff;cursor:pointer;z-index:9;transition:background .2s}
+#btnThemeHome:hover{background:rgba(255,255,255,.32)}
+body[data-theme="dark"]{background:linear-gradient(135deg,#0b1220 0%,#1e1b4b 100%)}
+body[data-theme="dark"] .card{background:#1e293b;box-shadow:0 25px 60px rgba(0,0,0,.6)}
+body[data-theme="dark"] h1{color:#e2e8f0}
+body[data-theme="dark"] .sub{color:#94a3b8}
+body[data-theme="dark"] .sub b{color:#a5b4fc}
+body[data-theme="dark"] .sub kbd{background:#334155!important;border-color:#475569!important;color:#cbd5e1!important}
+body[data-theme="dark"] .tool{background:#0f172a;border-color:#475569}
+body[data-theme="dark"] .tool:hover{border-color:#818cf8;box-shadow:0 12px 30px rgba(99,102,241,.25)}
+body[data-theme="dark"] .tool .name{color:#e2e8f0}
+body[data-theme="dark"] .tool .desc{color:#94a3b8}
+body[data-theme="dark"] .tool .badge{background:#334155;color:#cbd5e1}
+body[data-theme="dark"] .footer{color:#64748b}
+</style>
+</head>
+<body>
+<button id="btnThemeHome" title="切换深色/浅色 (T)">🌓</button>
+<div class="card">
+  <h1>TextGrid 标注质检工具集</h1>
+  <p class="sub">版本 <b>v3.0.5</b> — 离线单文件 · 支持 AI 辅助转写 · <kbd style="background:#f1f5f9;padding:1px 6px;border-radius:4px;font-size:10px;border:1px solid #cbd5e1">F11</kbd> 全屏切换</p>
+  <div class="tools">
+    <a class="tool primary" href="#" onclick="openTool('qa_tool');return false">
+      <span class="icon">🔍</span>
+      <div class="name">标注质检工具</div>
+      <div class="desc">自动校验 + AI 辅助转写<br>一键导出：音频 + 批注版</div>
+    </a>
+    <a class="tool" href="#" onclick="openTool('qa_tool','internal');return false">
+      <span class="icon">🧾</span>
+      <div class="name">内部质检</div>
+      <div class="desc">在已标注文件上直接修改<br>一键导出：修改好的无批注版</div>
+    </a>
+  </div>
+  <p class="footer">点击卡片进入对应工具 · 首次加载较慢属正常现象 · 按 <b>F11</b> 可切换全屏/窗口</p>
+</div>
+<script>
+function openTool(name,mode){
+  // 记录启动模式：qa_tool 读取后立即清除，不影响下次进入
+  try{
+    if(mode==='internal')localStorage.setItem('tgqa_mode','internal');
+    else localStorage.removeItem('tgqa_mode');
+  }catch(e){}
+  // 1. 优先 pywebview Python API（最稳）
+  try{
+    if(window.pywebview&&window.pywebview.api){
+      window.pywebview.api.openTool(name);return;
+    }
+  }catch(e){}
+  // 2. 兜底：用 URL 对象算正确的绝对路径（无论当前在哪层目录都对）
+  const map={qa_tool:'qa_tool.html'};
+  const fn=map[name];if(!fn){alert('未知工具');return}
+  const abs=new URL(fn, window.location.href).href;
+  window.location.href=abs;
+}
+document.addEventListener('keydown',e=>{
+  if(e.key==='Enter')openTool('qa_tool');
+});
+// ---------- F11 全屏切换 ----------
+(function(){
+  let _isFullscreen=false,_hintTimer=null;
+  async function toggleFs(){
+    try{if(window.pywebview&&window.pywebview.api){const r=await window.pywebview.api.toggleFullscreen();if(r==='ok'){_isFullscreen=await window.pywebview.api.isFullscreen();showFsHint(_isFullscreen);return;}}}catch(e){}
+    if(!document.fullscreenElement){(document.documentElement.requestFullscreen||document.body.requestFullscreen).call(document.documentElement);_isFullscreen=true;}
+    else{document.exitFullscreen();_isFullscreen=false;}
+    showFsHint(_isFullscreen);
+  }
+  function showFsHint(isFull){
+    let h=document.getElementById('__fsHint');
+    if(!h){h=document.createElement('div');h.id='__fsHint';Object.assign(h.style,{position:'fixed',bottom:'20px',left:'50%',transform:'translateX(-50%)',background:'rgba(0,0,0,.75)',color:'#fff',padding:'6px 14px',borderRadius:'16px',fontSize:'12px',zIndex:'99999',pointerEvents:'none',opacity:'0',transition:'opacity .3s',fontFamily:'-apple-system,"PingFang SC","Microsoft YaHei",sans-serif'});document.body.appendChild(h);}
+    h.textContent=isFull?'全屏模式 · 按 F11 或 Alt+Enter 退出':'已退出全屏';h.style.opacity='1';clearTimeout(_hintTimer);_hintTimer=setTimeout(()=>{h.style.opacity='0';},2000);
+  }
+  document.addEventListener('keydown',e=>{if(e.key==='F11'||(e.altKey&&e.key==='Enter')){e.preventDefault();toggleFs();}if(e.key==='Escape'&&_isFullscreen){toggleFs();}});
+})();
+// ---------- 深色 / 浅色 ----------
+(function(){
+  const KEY='tgqa_theme_v1';
+  const btn=document.getElementById('btnThemeHome');
+  function apply(t){
+    document.body.setAttribute('data-theme',t);
+    btn.textContent=t==='dark'?'☀️':'🌓';
+    btn.title=t==='dark'?'切换到浅色 (T)':'切换到深色 (T)';
+  }
+  function toggle(){
+    const nxt=document.body.getAttribute('data-theme')==='dark'?'light':'dark';
+    apply(nxt);localStorage.setItem(KEY,nxt);
+  }
+  btn.onclick=toggle;
+  document.addEventListener('keydown',e=>{
+    if(e.key.toLowerCase()==='t'&&!/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)){e.preventDefault();toggle();}
+  });
+  let saved=localStorage.getItem(KEY);
+  if(!saved)saved=(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light';
+  apply(saved||'light');
+})();
+</script>
+</body>
+</html>
