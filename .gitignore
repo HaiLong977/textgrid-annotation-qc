@@ -10,3 +10,7 @@ __pycache__/
 # 临时文件
 .uploads/
 *.log
+
+# 内部资料（不入库）
+方言SFT数据标检标签说明.pdf
+转写要求.xls
