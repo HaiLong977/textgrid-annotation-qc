@@ -14,7 +14,7 @@ from tkinter import ttk, filedialog, messagebox
 # ============================================================
 APP_NAME = 'TextGrid标注质检工具'
 APP_TITLE = 'TextGrid 标注质检工具'
-APP_VERSION = '3.0.5'
+APP_VERSION = '3.1.0'
 APP_PUBLISHER = 'QA Tools'
 APP_EXE = f'{APP_NAME}.exe'
 PDF_NAME = '方言SFT数据标检标签说明.pdf'

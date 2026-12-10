@@ -55,7 +55,7 @@ REM 写入 setup.iss（运行时生成，路径用 % 变量）
 set "ISS=%ROOT%setup.iss"
 
 echo #define MyAppName "%APP_NAME%" > "%ISS%"
-echo #define MyAppVersion "3.0.5" >> "%ISS%"
+echo #define MyAppVersion "3.1.0" >> "%ISS%"
 echo #define MyAppPublisher "QA Tools" >> "%ISS%"
 echo #define MyAppExeName "%APP_NAME%.exe" >> "%ISS%"
 echo #define MyAppID "%APP_ID%" >> "%ISS%"

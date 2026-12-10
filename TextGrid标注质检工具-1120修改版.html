@@ -89,6 +89,10 @@ body[data-theme="dark"] mark.qhl{background:#facc15;color:#111}
 .de-hl{color:#dc2626;font-weight:700;text-decoration:underline wavy #dc2626;text-underline-offset:2px}
 body[data-theme="dark"] .de-hl{color:#f87171;text-decoration-color:#f87171}
 .tier-row.bd-hover,.tier-row.bd-hover .cell,.wave-row.bd-hover,.spec-row.bd-hover,body.bd-dragging,body.bd-dragging *{cursor:col-resize!important}
+.bd-dot{position:absolute;width:9px;height:9px;margin-left:-4.5px;border-radius:50%;background:#16a34a;border:1.5px solid #fff;box-shadow:0 0 0 1px #16a34a80;z-index:7;cursor:pointer}
+.bd-dot.top{top:-1px}.bd-dot.bot{bottom:-1px}
+.bd-dot:hover{background:#dc2626;box-shadow:0 0 0 1px #dc262680}
+.tier-row.edge-hover,.tier-row.edge-hover .cell{cursor:copy!important}
 .bd-layer{position:absolute;top:0;left:0;bottom:0;pointer-events:none;z-index:2}
 .bd-line{position:absolute;top:0;bottom:0;width:1px;background:rgba(22,163,74,.75)}
 .spec-row .bd-line{background:rgba(74,222,128,.8)}
@@ -576,7 +580,7 @@ body[data-theme="dark"] textarea::placeholder{
         <div class="det-col" id="detTxt"><div class="det-label" style="color:#0d9488">txt（纯文字）</div><div class="det-text" id="detTxtText">—</div></div>
       </div>
       <div id="detailActions">
-        <button class="mk-btn ghost" id="btnEdit" title="直接修改选中区间的文本（也可以双击轨道上的区间，或双击下方文本 / 纯语种栏）；时间戳在轨道、波形、频谱上拖动边界修改">✏ 修改文本 (F2)</button>
+        <button class="mk-btn ghost" id="btnEdit" title="直接修改选中区间的文本（也可以双击轨道上的区间，或双击下方文本 / 纯语种栏）；时间戳在轨道、波形、频谱上拖动边界修改；单击轨道上 / 下分界线、Ctrl+点击、连续右键两次或按 B 新增边界，双击绿色圆点或 Alt+点击删除边界">✏ 修改文本 (F2)</button>
         <button class="mk-btn ghost" id="btnUndo" title="撤销上一步修改（Ctrl+Z），并跳到被改的位置" disabled>↶</button>
         <button class="mk-btn ghost" id="btnRedo" title="重做（Ctrl+Shift+Z / Ctrl+Y）" disabled>↷</button>
         <label class="tchk" title="拖动边界时，另一份文件（文本层 / 纯语种层）里同一位置的边界一起移动"><input type="checkbox" id="editLink" checked>边界联动</label>
@@ -709,7 +713,7 @@ body[data-theme="dark"] textarea::placeholder{
 
 <script>
 'use strict';
-const APP_VERSION='v3.0.5 · 2026-12-03';
+const APP_VERSION='v3.1.0 · 2026-12-09';
 // 从启动页进入时选择的模式：normal=质检员（导出批注版）；internal=内部质检（导出修改好的无批注成品+音频）
 const QC_MODE=(()=>{try{const m=localStorage.getItem('tgqa_mode');localStorage.removeItem('tgqa_mode');return m==='internal';}catch(e){return false;}})();
 
@@ -1946,7 +1950,7 @@ function renderTiers(){
   for(const el of $$('#timeline .tier-row')){
     if(el.hidden){el.innerHTML='';continue;}
     const f=el.dataset.file,ch=el.dataset.ch,list=S.cellsBy[f+ch]||[],tg=S[f];
-    el.innerHTML=list.length?list.map(cellHtml).join(''):'<div class="tier-empty">'+esc(f+' 里没有名为「'+ch+'」的层'+(tg&&tg.tiers.length?'（现有层：'+tg.tiers.map(t=>t.name).join('、')+'），详见上方文件级问题':''))+'</div>';
+    el.innerHTML=list.length?list.map(cellHtml).join('')+(ivOf(f,ch)?ivOf(f,ch).slice(0,-1).map(v=>{const x=v.xmax*app.pps;return '<div class="bd-dot top" style="left:'+x+'px" title="双击删除这条边界（'+v.xmax.toFixed(3)+'s）"></div><div class="bd-dot bot" style="left:'+x+'px" title="双击删除这条边界（'+v.xmax.toFixed(3)+'s）"></div>';}).join(''):''):'<div class="tier-empty">'+esc(f+' 里没有名为「'+ch+'」的层'+(tg&&tg.tiers.length?'（现有层：'+tg.tiers.map(t=>t.name).join('、')+'），详见上方文件级问题':''))+'</div>';
   }
 }
 function renderBanner(){
@@ -2083,6 +2087,54 @@ function setBoundary(ts,t,undo){
     iv[j].xmax=t;iv[j+1].xmin=t;
   }
 }
+// ---- 新增 / 删除边界（区间数量会变，人工标记和草稿要跟着区间重新编号）----
+const clone=o=>JSON.parse(JSON.stringify(o));
+const structSnap=ivs=>({structural:true,ivs:ivs.map(iv=>({iv,snap:iv.map(v=>({...v}))})),marks:clone(S.marks),drafts:clone(S.drafts),sel:app.sel});
+// map：旧序号 → 新序号（返回 null 表示丢弃）；同一新序号已有内容时保留先到的
+function rekey(f,ch,map){
+  const pre=f+'_'+ch+'_';
+  for(const obj of [S.marks,S.drafts]){
+    const ent=Object.entries(obj).filter(([k])=>k.startsWith(pre)).sort((a,b)=>+a[0].slice(pre.length)-+b[0].slice(pre.length));
+    for(const [k] of ent)delete obj[k];
+    for(const [k,v] of ent){const ni=map(+k.slice(pre.length));if(ni!=null&&!((pre+ni) in obj))obj[pre+ni]=v;}
+  }
+  if(app.sel&&app.sel.startsWith(pre)){const ni=map(+app.sel.slice(pre.length));app.sel=ni==null?null:pre+ni;}
+}
+function insertBoundary(f,ch,t,link){
+  if(!S)return;const targets=[];
+  for(const ff of link?[f,otherFile(f)]:[f]){
+    const iv=ivOf(ff,ch);if(!iv)continue;
+    if(iv.some((v,j)=>j<iv.length-1&&Math.abs(v.xmax-t)<0.002)){if(ff===f)return toast('这里已经有边界了','warn');continue;}
+    const j=iv.findIndex(v=>t>v.xmin+0.005&&t<v.xmax-0.005);
+    if(j<0){if(ff===f)return toast('离已有边界太近（至少隔 5ms）','warn');continue;}
+    targets.push({ff,iv,j});
+  }
+  if(!targets.length)return;
+  const g=[structSnap(targets.map(x=>x.iv))];
+  for(const{ff,iv,j}of targets){const v=iv[j];iv.splice(j+1,0,{xmin:t,xmax:v.xmax,text:''});v.xmax=t;rekey(ff,ch,i=>i>j?i+1:i);}
+  pushUndo(g);afterEdit();
+  toast('已在 '+t.toFixed(3)+'s 新增边界'+(targets.length>1?'（另一份文件同步新增）':'')+'，右侧新区间为空，双击可填写');
+}
+// 合并两段文字：一边是 sil / sp / 空就保留另一边；两边相同（如语种标签）只留一个；否则直接拼接
+function joinTexts(a,b){
+  const ta=(a||'').trim(),tb=(b||'').trim(),blank=x=>!x||x==='sil'||x==='sp';
+  if(blank(ta))return blank(tb)?(ta==='sil'||tb==='sil'?'sil':ta||tb):b;
+  if(blank(tb)||ta===tb)return a;
+  return ta+tb;
+}
+function deleteBoundary(f,ch,t0,link){
+  const ts=boundaryTargets(f,ch,t0,link);if(!ts.length)return;
+  const g=[structSnap(ts.map(x=>x.iv))];
+  for(const{f:ff,iv,j}of ts){const a=iv[j],b=iv[j+1];a.text=joinTexts(a.text,b.text);a.xmax=b.xmax;iv.splice(j+1,1);rekey(ff,ch,i=>i<=j?i:i===j+1?j:i-1);}
+  pushUndo(g);afterEdit();
+  toast('已删除 '+t0.toFixed(3)+'s 处的边界'+(ts.length>1?'（另一份文件同步删除）':'')+'，Ctrl+Z 可撤销');
+}
+// 鼠标位置对应的轨道和时间（文本轨道用自己的文件，波形 / 频谱用文本层）
+function rowAt(e){
+  const row=e.target.closest('#timeline .tier-row,#timeline .wave-row,#timeline .spec-row');if(!row||!S)return null;
+  const isTier=row.classList.contains('tier-row');
+  return {row,f:isTier?row.dataset.file:primaryFile(),ch:isTier?row.dataset.ch:row.dataset.row.slice(-1),t:clamp((e.clientX-$('#timeline').getBoundingClientRect().left)/app.pps,0,app.dur)};
+}
 function syncUndoBtns(){const u=$('#btnUndo'),r=$('#btnRedo');if(u)u.disabled=!(S&&S.undo&&S.undo.length);if(r)r.disabled=!(S&&S.redo&&S.redo.length);}
 function pushUndo(g){if(!g.length)return;(S.undo||(S.undo=[])).push(g);if(S.undo.length>200)S.undo.shift();S.redo=[];syncUndoBtns();}
 function jumpToEdit(g){
@@ -2092,14 +2144,18 @@ function jumpToEdit(g){
 function undoEdit(){
   if(!S||!S.undo||!S.undo.length)return toast('没有可撤销的修改');
   const g=S.undo.pop(),inv=[];
-  for(let i=g.length-1;i>=0;i--){const u=g[i];inv.unshift({f:u.f,iv:u.iv,i:u.i,k:u.k,v:u.iv[u.i][u.k]});u.iv[u.i][u.k]=u.v;}
+  for(let i=g.length-1;i>=0;i--){const u=g[i];
+    if(u.structural){inv.unshift(structSnap(u.ivs.map(x=>x.iv)));for(const{iv,snap}of u.ivs)iv.splice(0,iv.length,...snap.map(v=>({...v})));S.marks=u.marks;S.drafts=u.drafts;app.sel=u.sel;continue;}
+    inv.unshift({f:u.f,iv:u.iv,i:u.i,k:u.k,v:u.iv[u.i][u.k]});u.iv[u.i][u.k]=u.v;}
   (S.redo||(S.redo=[])).push(inv);if(S.redo.length>200)S.redo.shift();
   closeEdit();afterEdit();jumpToEdit(inv);toast('已撤销上一步修改');
 }
 function redoEdit(){
   if(!S||!S.redo||!S.redo.length)return toast('没有可重做的修改');
   const g=S.redo.pop(),inv=[];
-  for(let i=g.length-1;i>=0;i--){const u=g[i];inv.unshift({f:u.f,iv:u.iv,i:u.i,k:u.k,v:u.iv[u.i][u.k]});u.iv[u.i][u.k]=u.v;}
+  for(let i=g.length-1;i>=0;i--){const u=g[i];
+    if(u.structural){inv.unshift(structSnap(u.ivs.map(x=>x.iv)));for(const{iv,snap}of u.ivs)iv.splice(0,iv.length,...snap.map(v=>({...v})));S.marks=u.marks;S.drafts=u.drafts;app.sel=u.sel;continue;}
+    inv.unshift({f:u.f,iv:u.iv,i:u.i,k:u.k,v:u.iv[u.i][u.k]});u.iv[u.i][u.k]=u.v;}
   (S.undo||(S.undo=[])).push(inv);if(S.undo.length>200)S.undo.shift();
   closeEdit();afterEdit();jumpToEdit(g);toast('已重做修改');
 }
@@ -2590,7 +2646,7 @@ function renderRules(){
   for(const [t,l,cond,fix] of RULES)h+='<tr><td><b>'+t+'</b></td><td><span class="lv '+lv[l][0]+'">'+lv[l][1]+'</span></td><td>'+cond+'</td><td>'+fix+'</td></tr>';
   h+='</tbody></table>';
   h+='<h4>文件命名与配对</h4><ul><li>文件名含 <code>para</code> 的识别为 para（带副语言标签），含 <code>txt</code> 或 <code>纯语种</code> / <code>纯文本</code> / <code>纯文字</code> 的识别为 txt（纯文字）；两者都不含时，带副语言标签的当 para、另一个当 txt</li><li>按去掉 para / txt 后的同名文件配成一组，如 <code>xxx.para.TextGrid</code>、<code>xxx.txt.TextGrid</code>、<code>xxx.wav</code>；一个文件夹里只放了一组文件（一条音频 + 对应的 para / txt）时，文件名不一致也会配成一组</li><li>音频应为双声道：左声道对应 Q，右声道对应 A；TextGrid 里的 tier 名必须是 <code>Q</code> 和 <code>A</code></li><li>以 <code>.</code> 开头的隐藏文件（如 macOS 的 <code>._xxx</code>）会被忽略；本工具导出的 <code>Q_质检</code> / <code>A_质检</code> 批注层再次载入时会显示在「批注」行，不算错误</li></ul>';
-  h+='<h4>快捷键</h4><ul><li>空格：播放 / 暂停；← →：后退 / 前进 1 秒（按住 Shift 为 5 秒）</li><li>↑ ↓：上一个 / 下一个有问题的区间；R：重听当前区间</li><li>G：通过；E：错误（弹出错误类型）；P：待定；Esc：关闭弹窗</li><li>点击波形：从该位置开始播放，按住左右拖动可连续定位；按住 Ctrl / ⌘ 滚动鼠标滚轮：以鼠标位置为中心缩放；在左侧标签栏上滚动：上下滚动轨道；拖动左侧轨道名的下边缘：调整该轨道高度，看清长文本（双击恢复默认）；拖动下方面板顶部的横条：调整面板高度（双击恢复默认）</li><li>修改标注：双击轨道上的区间、或双击下方文本 / 纯语种栏（或按 F2），直接在原位改文字，Enter 或点别处保存、Esc 取消；在文本轨道、波形、频谱上拖动区间边界（波形和频谱上的绿色竖线）可直接改时间戳，默认另一份文件同位置的边界一起动；Ctrl / ⌘ + Z：撤销上一步修改；改完在「导出反馈」里导出「修改后的 TextGrid」</li><li>红色波浪线：文本里「的 / 得 / 地」或同音「滴」用法可疑时自动标红（离线规则，不改原文），在「待确认」里可逐个查看，确认后再手动改</li><li>切换组：多组文件时点「⇄ 另一组」或按 Alt+← / Alt+→ 一键切换，切换前自动保存当前组进度；可以多次导入不同批次，数据会累加，全部在组切换栏里随时切换；Ctrl / ⌘ + S 可随时手动保存进度；下次启动会提示恢复上次工作（含音频）</li><li>改错了：工具栏 ↶ / ↷ 两个箭头分别撤销、重做，撤销/重做后会跳到被改的那一格（Ctrl+Z / Ctrl+Shift+Z 或 Ctrl+Y）；拖动边界时靠近相邻段、静音段、另一层或另一份文件的边界会自动吸附并提示「已吸附」</li></ul>';
+  h+='<h4>快捷键</h4><ul><li>空格：播放 / 暂停；← →：后退 / 前进 1 秒（按住 Shift 为 5 秒）</li><li>↑ ↓：上一个 / 下一个有问题的区间；R：重听当前区间</li><li>G：通过；E：错误（弹出错误类型）；P：待定；Esc：关闭弹窗</li><li>点击波形：从该位置开始播放，按住左右拖动可连续定位；按住 Ctrl / ⌘ 滚动鼠标滚轮：以鼠标位置为中心缩放；在左侧标签栏上滚动：上下滚动轨道；拖动左侧轨道名的下边缘：调整该轨道高度，看清长文本（双击恢复默认）；拖动下方面板顶部的横条：调整面板高度（双击恢复默认）</li><li>修改标注：双击轨道上的区间、或双击下方文本 / 纯语种栏（或按 F2），直接在原位改文字，Enter 或点别处保存、Esc 取消；在文本轨道、波形、频谱上拖动区间边界（波形和频谱上的绿色竖线）可直接改时间戳，默认另一份文件同位置的边界一起动；Ctrl / ⌘ + Z：撤销上一步修改；改完在「导出反馈」里导出「修改后的 TextGrid」</li><li>红色波浪线：文本里「的 / 得 / 地」或同音「滴」用法可疑时自动标红（离线规则，不改原文），在「待确认」里可逐个查看，确认后再手动改</li><li>切换组：多组文件时点「⇄ 另一组」或按 Alt+← / Alt+→ 一键切换，切换前自动保存当前组进度；可以多次导入不同批次，数据会累加，全部在组切换栏里随时切换；Ctrl / ⌘ + S 可随时手动保存进度；下次启动会提示恢复上次工作（含音频）</li><li>改错了：工具栏 ↶ / ↷ 两个箭头分别撤销、重做，撤销/重做后会跳到被改的那一格（Ctrl+Z / Ctrl+Shift+Z 或 Ctrl+Y）；拖动边界时靠近相邻段、静音段、另一层或另一份文件的边界会自动吸附并提示「已吸附」</li><li>增删边界：单击轨道的上 / 下分界线、Ctrl+点击轨道、连续右键两次，或在选中区间后按 B，即可在对应位置新增边界；双击边界上的绿色圆点或 Alt+点击边界可删除（相邻两段自动合并），两种操作都支持撤销</li></ul>';
   $('#rulesBody').innerHTML=h;
 }
 const closeModals=()=>$$('.modal').forEach(m=>m.hidden=true);
@@ -2970,15 +3026,40 @@ function snapBoundary(t){
   return best==null?t:best;
 }
 let bdDrag=null;
+// 文本轨道的上 / 下分界线附近（4px 内）单击就新增边界
+const EDGE_PX=4;
+function edgeAt(e){
+  if(boundaryAt(e))return null;const r=rowAt(e);if(!r||!r.row.classList.contains('tier-row'))return null;
+  const rr=r.row.getBoundingClientRect();return e.clientY-rr.top<=EDGE_PX||rr.bottom-e.clientY<=EDGE_PX?r:null;
+}
+const swallowClick=()=>{app.suppressClick=true;setTimeout(()=>{app.suppressClick=false;},0);};
 $('#timeline').addEventListener('mousemove',e=>{
-  if(bdDrag)return;const h=boundaryAt(e);
+  if(bdDrag)return;const h=boundaryAt(e),g=h?null:edgeAt(e),tip=$('#bdTip');
   for(const r of $$('#timeline .bd-hover'))if(!h||r!==h.row)r.classList.remove('bd-hover');
+  for(const r of $$('#timeline .edge-hover'))if(!g||r!==g.row)r.classList.remove('edge-hover');
   if(h)h.row.classList.add('bd-hover');
+  if(g){g.row.classList.add('edge-hover');tip.textContent='单击在 '+g.t.toFixed(3)+'s 新增边界';tip.style.left=(e.clientX+12)+'px';tip.style.top=(e.clientY+12)+'px';tip.hidden=false;}
+  else if(!tip.hidden&&tip.textContent.startsWith('单击'))tip.hidden=true;
 });
-$('#timeline').addEventListener('mouseleave',()=>{for(const r of $$('#timeline .bd-hover'))r.classList.remove('bd-hover');});
+$('#timeline').addEventListener('mouseleave',()=>{for(const r of $$('#timeline .bd-hover,#timeline .edge-hover'))r.classList.remove('bd-hover','edge-hover');if($('#bdTip').textContent.startsWith('单击'))$('#bdTip').hidden=true;});
+// 连续右键两次（450ms 内、位置相近）：在该处新增边界；单次右键只屏蔽浏览器菜单
+let lastRC=null;
+$('#timeline').addEventListener('contextmenu',e=>{
+  const r=rowAt(e);if(!r)return;e.preventDefault();
+  const now=Date.now();
+  if(lastRC&&now-lastRC.t<450&&Math.abs(e.clientX-lastRC.x)<6&&lastRC.row===r.row){lastRC=null;if(!boundaryAt(e))insertBoundary(r.f,r.ch,r.t,$('#editLink').checked);return;}
+  lastRC={t:now,x:e.clientX,row:r.row};
+});
 $('#timeline').addEventListener('mousedown',e=>{
-  if(e.button!==0)return;const h=boundaryAt(e);if(!h)return;
+  if(e.button!==0)return;
+  // Ctrl / ⌘ + 点击：在该处新增边界
+  if((e.ctrlKey||e.metaKey)&&!e.altKey){const r=rowAt(e);if(r&&!boundaryAt(e)){e.preventDefault();e.stopPropagation();swallowClick();insertBoundary(r.f,r.ch,r.t,$('#editLink').checked);}return;}
+  // 单击轨道的上 / 下分界线：新增边界
+  if(!e.altKey){const g=edgeAt(e);if(g){e.preventDefault();e.stopPropagation();swallowClick();g.row.classList.remove('edge-hover');$('#bdTip').hidden=true;insertBoundary(g.f,g.ch,g.t,$('#editLink').checked);return;}}
+  const h=boundaryAt(e);if(!h)return;
   e.preventDefault();e.stopPropagation();
+  // Alt + 点击边界：删除边界
+  if(e.altKey){swallowClick();deleteBoundary(h.f,h.ch,h.t0,$('#editLink').checked);return;}
   const ts=boundaryTargets(h.f,h.ch,h.t0,$('#editLink').checked),[lo,hi]=boundaryRange(ts),orig=ts.map(x=>({...x,a:x.iv[x.j].xmax,b:x.iv[x.j+1].xmin}));
   bdDrag={ts,moved:false};document.body.classList.add('bd-dragging');
   const tip=$('#bdTip'),tl=$('#timeline');let raf=0;
@@ -2998,7 +3079,10 @@ $('#timeline').addEventListener('mousedown',e=>{
   };
   window.addEventListener('mousemove',mv);window.addEventListener('mouseup',up);
 },true);
-$('#timeline').addEventListener('dblclick',e=>{if(!S||bdDrag)return;const cell=e.target.closest('.cell');if(cell&&!boundaryAt(e)){const k=cell.dataset.k;selectCell(k,false);startInline(k,'.cell[data-k="'+k+'"]');}});
+$('#timeline').addEventListener('dblclick',e=>{if(!S||bdDrag)return;
+  // 双击边界上下的小圆点：删除这条边界
+  if(e.target.classList.contains('bd-dot')){const h=boundaryAt(e);if(h)deleteBoundary(h.f,h.ch,h.t0,$('#editLink').checked);return;}
+  const cell=e.target.closest('.cell');if(cell&&!boundaryAt(e)){const k=cell.dataset.k;selectCell(k,false);startInline(k,'.cell[data-k="'+k+'"]');}});
 for(const id of ['#detParaText','#detTxtText'])$(id).addEventListener('dblclick',e=>{const k=e.currentTarget.dataset.k;if(S&&k)startInline(k,id);});
 $('#btnEdit').onclick=openEdit;
 $('#btnUndo').onclick=undoEdit;
@@ -3055,6 +3139,8 @@ window.addEventListener('keydown',e=>{
     case 'g':case 'G':if(app.sel)setMark('ok');break;
     case 'e':case 'E':if(app.sel){e.preventDefault();openErrForm();}break;
     case 'p':case 'P':if(app.sel)setMark('pending');break;
+    case 'b':case 'B':{e.preventDefault();const c=app.sel&&S.cellByKey[app.sel];
+      if(!c)toast('先点一下要加边界的那条轨道上的区间，再按 B（在播放头位置新增边界）','warn');else insertBoundary(c.file,c.ch,player.now(),$('#editLink').checked);break;}
     case 'r':case 'R':playSelected();break;
     case 'F2':if(app.sel){e.preventDefault();openEdit();}break;
   }

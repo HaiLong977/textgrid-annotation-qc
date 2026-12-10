@@ -4,7 +4,7 @@
 ; ==================================================================
 
 #define MyAppName       "TextGrid 标注质检工具"
-#define MyAppVersion    "3.0.5"
+#define MyAppVersion    "3.1.0"
 #define MyAppPublisher  "QA Tools"
 #define MyAppExeName    "TextGrid标注质检工具.exe"
 #define MyAppID         "{3E7A1C2D-8B4F-4E91-9A5D-6C8F7B0E1234}"
